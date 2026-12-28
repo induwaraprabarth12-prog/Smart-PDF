@@ -40,9 +40,13 @@ import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Quiz
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.Badge
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -72,6 +76,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.R
 import com.example.ui.components.DocumentControlPanel
+import com.example.ui.components.GeminiSettingsBottomSheet
+import com.example.ui.components.MissingApiKeyBanner
+import com.example.ui.components.MissingApiKeyDialog
 import com.example.ui.components.WelcomeUploadScreen
 import com.example.ui.screens.ChatTabContent
 import com.example.ui.screens.QuestionsTabContent
@@ -169,11 +176,40 @@ fun StudyAppScreen(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                                 Text(
-                                    text = stringResource(R.string.app_subtitle),
+                                    text = stringResource(
+                                        R.string.status_active_model_format,
+                                        state.apiSettings.resolvedModelId,
+                                    ),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    },
+                    actions = {
+                        IconButton(
+                            onClick = viewModel::openSettings,
+                            modifier = Modifier.testTag("settings_button"),
+                        ) {
+                            BadgedBox(
+                                badge = {
+                                    if (!state.hasApiKey) {
+                                        Badge(
+                                            containerColor = MaterialTheme.colorScheme.secondary,
+                                        )
+                                    }
+                                },
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Settings,
+                                    contentDescription = stringResource(R.string.cd_open_settings),
+                                    tint = if (state.hasApiKey) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.secondary
+                                    },
                                 )
                             }
                         }
@@ -225,14 +261,25 @@ fun StudyAppScreen(
             },
         ) { innerPadding ->
             if (!state.hasDocument) {
-                WelcomeUploadScreen(
-                    isImporting = state.isImportingPdf,
-                    importError = state.importError,
-                    onUploadClick = openPdfPicker,
+                Column(
                     modifier = Modifier
+                        .fillMaxSize()
                         .padding(innerPadding)
                         .windowInsetsPadding(WindowInsets.navigationBars),
-                )
+                ) {
+                    if (!state.hasApiKey) {
+                        MissingApiKeyBanner(
+                            onOpenSettings = viewModel::openSettings,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                        )
+                    }
+                    WelcomeUploadScreen(
+                        isImporting = state.isImportingPdf,
+                        importError = state.importError,
+                        onUploadClick = openPdfPicker,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
             } else if (isWideLayout) {
                 // Expanded Tablet / Foldable canonical two-pane workspace
                 Row(
@@ -340,6 +387,21 @@ fun StudyAppScreen(
                     )
                 }
             }
+        }
+
+        if (state.showSettingsSheet) {
+            GeminiSettingsBottomSheet(
+                currentSettings = state.apiSettings,
+                onSave = viewModel::saveSettings,
+                onDismiss = viewModel::dismissSettings,
+            )
+        }
+
+        if (state.showMissingKeyDialog) {
+            MissingApiKeyDialog(
+                onOpenSettings = viewModel::openSettings,
+                onDismiss = viewModel::dismissMissingKeyDialog,
+            )
         }
     }
 }

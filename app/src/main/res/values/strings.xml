@@ -71,4 +71,26 @@
     <string name="hint_range_large">Tip: Ranges over 35 pages are compressed further to stay under size limits.</string>
     <string name="snackbar_chat_reset_format">Chat cleared for new range (pages %1$d–%2$d)</string>
     <string name="snackbar_copied">Copied to clipboard</string>
+
+    <!-- Settings & API Key -->
+    <string name="cd_open_settings">Open Settings</string>
+    <string name="settings_title">Gemini API Settings</string>
+    <string name="settings_subtitle">Stored privately on this device. No Firebase required.</string>
+    <string name="settings_api_key_label">Gemini API Key</string>
+    <string name="settings_api_key_placeholder">Paste your Google AI Studio API key</string>
+    <string name="settings_api_key_helper">Get a key from Google AI Studio (aistudio.google.com/apikey).</string>
+    <string name="settings_model_label">Select Gemini Model</string>
+    <string name="settings_custom_model_label">Custom Model ID</string>
+    <string name="settings_custom_model_placeholder">e.g. gemini-2.5-flash-preview-05-20</string>
+    <string name="settings_save_button">Save Settings</string>
+    <string name="settings_saved_snackbar">Settings saved (%1$s)</string>
+    <string name="settings_clear_key">Clear Key</string>
+    <string name="settings_error_custom_model">Enter a valid model ID (letters, numbers, dots, hyphens, or underscores).</string>
+    <string name="cd_toggle_key_visibility">Toggle API key visibility</string>
+    <string name="missing_key_title">API Key Required</string>
+    <string name="missing_key_message">Please open Settings and enter your Google AI Studio Gemini API Key to summarize PDFs, generate questions, or chat.</string>
+    <string name="missing_key_banner_text">Add your Gemini API Key in Settings to enable summaries, 10 questions, and AI chat.</string>
+    <string name="action_open_settings">Open Settings</string>
+    <string name="action_dismiss">Dismiss</string>
+    <string name="status_active_model_format">Model: %1$s</string>
 </resources>

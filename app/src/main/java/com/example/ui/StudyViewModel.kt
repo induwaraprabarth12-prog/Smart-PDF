@@ -7,14 +7,17 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.R
 import com.example.ai.ChatTurn
+import com.example.ai.MissingApiKeyException
 import com.example.ai.StudyAiService
 import com.example.pdf.ExtractedPdfRange
 import com.example.pdf.LoadedPdfDocument
 import com.example.pdf.PdfRangeExtractor
 import com.example.pdf.formatByteSize
+import com.example.settings.ApiSettingsRepository
+import com.example.settings.GeminiApiSettings
+import com.example.settings.GeminiModelOption
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -51,6 +54,9 @@ data class ChatMessage(
 )
 
 data class StudyUiState(
+    val apiSettings: GeminiApiSettings = GeminiApiSettings(),
+    val showSettingsSheet: Boolean = false,
+    val showMissingKeyDialog: Boolean = false,
     val isImportingPdf: Boolean = false,
     val importError: String? = null,
     val document: LoadedPdfDocument? = null,
@@ -68,6 +74,8 @@ data class StudyUiState(
     val isChatResponding: Boolean = false,
 ) {
     val hasDocument: Boolean get() = document != null
+
+    val hasApiKey: Boolean get() = apiSettings.hasApiKey
 
     val hasNext20Range: Boolean
         get() = document != null && activeToPage < document.totalPages
@@ -97,6 +105,7 @@ sealed interface StudyUiEvent {
 
 class StudyViewModel(application: Application) : AndroidViewModel(application) {
 
+    private val settingsRepository = ApiSettingsRepository(application.applicationContext)
     private val pdfExtractor = PdfRangeExtractor(application.applicationContext)
     private val aiService = StudyAiService()
 
@@ -110,6 +119,59 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
     private var activeQuestionsJob: Job? = null
     private var activeChatJob: Job? = null
     private var activeImportJob: Job? = null
+
+    init {
+        viewModelScope.launch {
+            settingsRepository.settingsFlow.collect { savedSettings ->
+                _uiState.update { it.copy(apiSettings = savedSettings) }
+            }
+        }
+    }
+
+    fun openSettings() {
+        _uiState.update { it.copy(showSettingsSheet = true, showMissingKeyDialog = false) }
+    }
+
+    fun dismissSettings() {
+        _uiState.update { it.copy(showSettingsSheet = false) }
+    }
+
+    fun dismissMissingKeyDialog() {
+        _uiState.update { it.copy(showMissingKeyDialog = false) }
+    }
+
+    fun saveSettings(
+        apiKey: String,
+        selectedOption: GeminiModelOption,
+        customModelName: String,
+    ) {
+        viewModelScope.launch {
+            try {
+                settingsRepository.saveSettings(apiKey, selectedOption, customModelName)
+                val resolvedModel = if (selectedOption.isCustom) customModelName.trim() else selectedOption.id
+                _uiState.update {
+                    it.copy(
+                        showSettingsSheet = false,
+                        showMissingKeyDialog = false,
+                    )
+                }
+                _events.tryEmit(
+                    StudyUiEvent.ShowSnackbar(
+                        getString(R.string.settings_saved_snackbar, resolvedModel),
+                    ),
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to save settings", e)
+                _events.tryEmit(
+                    StudyUiEvent.ShowSnackbar(
+                        e.localizedMessage ?: "Could not save settings.",
+                    ),
+                )
+            }
+        }
+    }
 
     fun selectTab(tab: StudyTab) {
         _uiState.update { it.copy(selectedTab = tab) }
@@ -129,6 +191,14 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { it.copy(chatInput = value) }
     }
 
+    private fun requireApiKeyOrPrompt(): Boolean {
+        if (!_uiState.value.apiSettings.hasApiKey) {
+            _uiState.update { it.copy(showMissingKeyDialog = true) }
+            return false
+        }
+        return true
+    }
+
     fun importAndSummarizePdf(uri: Uri) {
         cancelAllWork()
         activeImportJob = viewModelScope.launch {
@@ -143,6 +213,7 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
             try {
                 val doc = pdfExtractor.importPdf(uri)
                 val firstTo = minOf(DEFAULT_BLOCK_SIZE, doc.totalPages)
+                val hasKey = _uiState.value.apiSettings.hasApiKey
                 _uiState.update {
                     it.copy(
                         isImportingPdf = false,
@@ -152,16 +223,23 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
                         activeToPage = firstTo,
                         fromPageInput = "1",
                         toPageInput = firstTo.toString(),
-                        summaryState = GenerationState.Loading(
-                            getString(R.string.status_extracting_pages_format, 1, firstTo),
-                        ),
+                        summaryState = if (hasKey) {
+                            GenerationState.Loading(
+                                getString(R.string.status_extracting_pages_format, 1, firstTo),
+                            )
+                        } else {
+                            GenerationState.Error(getString(R.string.missing_key_message))
+                        },
                         questionsState = GenerationState.Idle,
                         chatMessages = emptyList(),
                         chatInput = "",
                         isChatResponding = false,
+                        showMissingKeyDialog = !hasKey,
                     )
                 }
-                loadRangeAndSummarize(doc, 1, firstTo, notifyChatReset = false)
+                if (hasKey) {
+                    loadRangeAndSummarize(doc, 1, firstTo, notifyChatReset = false)
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -182,18 +260,16 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
         val state = _uiState.value
         val doc = state.document ?: return
         if (!state.hasNext20Range) return
-        val from = state.nextRangeStart
-        val to = state.nextRangeEnd
-        switchToRangeAndSummarize(doc, from, to)
+        if (!requireApiKeyOrPrompt()) return
+        switchToRangeAndSummarize(doc, state.nextRangeStart, state.nextRangeEnd)
     }
 
     fun summarizePrevious20Pages() {
         val state = _uiState.value
         val doc = state.document ?: return
         if (!state.hasPrev20Range) return
-        val from = state.prevRangeStart
-        val to = state.prevRangeEnd
-        switchToRangeAndSummarize(doc, from, to)
+        if (!requireApiKeyOrPrompt()) return
+        switchToRangeAndSummarize(doc, state.prevRangeStart, state.prevRangeEnd)
     }
 
     fun summarizeCustomRange() {
@@ -210,12 +286,14 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
             }
             return
         }
+        if (!requireApiKeyOrPrompt()) return
         switchToRangeAndSummarize(doc, from, to)
     }
 
     fun retrySummary() {
         val state = _uiState.value
         val doc = state.document ?: return
+        if (!requireApiKeyOrPrompt()) return
         loadRangeAndSummarize(
             doc = doc,
             fromPage = state.activeFromPage,
@@ -245,7 +323,6 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
                 toPageInput = toPage.toString(),
                 rangeValidationError = null,
                 selectedTab = StudyTab.SUMMARY,
-                // Always reset 10 Questions and AI Chat when moving to a new range
                 questionsState = if (rangeChanged) GenerationState.Idle else it.questionsState,
                 chatMessages = if (rangeChanged) emptyList() else it.chatMessages,
                 chatInput = if (rangeChanged) "" else it.chatInput,
@@ -267,6 +344,17 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
         toPage: Int,
         notifyChatReset: Boolean,
     ) {
+        val settings = _uiState.value.apiSettings
+        if (!settings.hasApiKey) {
+            _uiState.update {
+                it.copy(
+                    showMissingKeyDialog = true,
+                    summaryState = GenerationState.Error(getString(R.string.missing_key_message)),
+                )
+            }
+            return
+        }
+
         activeSummaryJob?.cancel()
         activeSummaryJob = viewModelScope.launch {
             if (notifyChatReset) {
@@ -302,30 +390,22 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 }
 
-                var finalText = ""
-                aiService.streamSummary(
+                val summaryText = aiService.generateSummary(
+                    apiKey = settings.apiKey,
+                    modelId = settings.resolvedModelId,
                     pdfBytes = extracted.bytes,
                     fromPage = fromPage,
                     toPage = toPage,
                     totalPages = doc.totalPages,
-                ).collect { accumulated ->
-                    finalText = accumulated
-                    _uiState.update {
-                        it.copy(summaryState = GenerationState.Streaming(accumulated))
-                    }
-                }
+                )
 
-                if (finalText.isNotBlank()) {
-                    _uiState.update { it.copy(summaryState = GenerationState.Success(finalText)) }
-                } else {
-                    _uiState.update {
-                        it.copy(summaryState = GenerationState.Error(getString(R.string.error_empty_response)))
-                    }
-                }
-            } catch (e: TimeoutCancellationException) {
-                Log.e(TAG, "Summary timed out", e)
+                _uiState.update { it.copy(summaryState = GenerationState.Success(summaryText)) }
+            } catch (e: MissingApiKeyException) {
                 _uiState.update {
-                    it.copy(summaryState = GenerationState.Error(getString(R.string.error_timeout)))
+                    it.copy(
+                        showMissingKeyDialog = true,
+                        summaryState = GenerationState.Error(getString(R.string.missing_key_message)),
+                    )
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -345,6 +425,8 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
     fun generateTenQuestions() {
         val state = _uiState.value
         val doc = state.document ?: return
+        if (!requireApiKeyOrPrompt()) return
+        val settings = state.apiSettings
         val fromPage = state.activeFromPage
         val toPage = state.activeToPage
 
@@ -360,29 +442,21 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
 
             try {
                 val extracted = ensureExtractedRange(doc, fromPage, toPage)
-                var finalText = ""
-                aiService.streamTenQuestions(
+                val questionsText = aiService.generateTenQuestions(
+                    apiKey = settings.apiKey,
+                    modelId = settings.resolvedModelId,
                     pdfBytes = extracted.bytes,
                     fromPage = fromPage,
                     toPage = toPage,
-                ).collect { accumulated ->
-                    finalText = accumulated
-                    _uiState.update {
-                        it.copy(questionsState = GenerationState.Streaming(accumulated))
-                    }
-                }
+                )
 
-                if (finalText.isNotBlank()) {
-                    _uiState.update { it.copy(questionsState = GenerationState.Success(finalText)) }
-                } else {
-                    _uiState.update {
-                        it.copy(questionsState = GenerationState.Error(getString(R.string.error_empty_response)))
-                    }
-                }
-            } catch (e: TimeoutCancellationException) {
-                Log.e(TAG, "Questions generation timed out", e)
+                _uiState.update { it.copy(questionsState = GenerationState.Success(questionsText)) }
+            } catch (e: MissingApiKeyException) {
                 _uiState.update {
-                    it.copy(questionsState = GenerationState.Error(getString(R.string.error_timeout)))
+                    it.copy(
+                        showMissingKeyDialog = true,
+                        questionsState = GenerationState.Error(getString(R.string.missing_key_message)),
+                    )
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -406,6 +480,9 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
 
         val question = (overridePrompt ?: state.chatInput).trim()
         if (question.isEmpty()) return
+
+        if (!requireApiKeyOrPrompt()) return
+        val settings = state.apiSettings
 
         val fromPage = state.activeFromPage
         val toPage = state.activeToPage
@@ -435,47 +512,31 @@ class StudyViewModel(application: Application) : AndroidViewModel(application) {
         activeChatJob = viewModelScope.launch {
             try {
                 val extracted = ensureExtractedRange(doc, fromPage, toPage)
-                var finalText = ""
-                aiService.streamChatReply(
+                val replyText = aiService.sendChatReply(
+                    apiKey = settings.apiKey,
+                    modelId = settings.resolvedModelId,
                     pdfBytes = extracted.bytes,
                     fromPage = fromPage,
                     toPage = toPage,
                     previousTurns = priorTurns,
                     userQuestion = question,
-                ).collect { accumulated ->
-                    finalText = accumulated
-                    _uiState.update { current ->
-                        current.copy(
-                            chatMessages = current.chatMessages.map { msg ->
-                                if (msg.id == assistantMsgId) {
-                                    msg.copy(text = accumulated, isStreaming = true)
-                                } else {
-                                    msg
-                                }
-                            },
-                        )
-                    }
-                }
+                )
 
-                if (finalText.isNotBlank()) {
-                    _uiState.update { current ->
-                        current.copy(
-                            isChatResponding = false,
-                            chatMessages = current.chatMessages.map { msg ->
-                                if (msg.id == assistantMsgId) {
-                                    msg.copy(text = finalText, isStreaming = false)
-                                } else {
-                                    msg
-                                }
-                            },
-                        )
-                    }
-                } else {
-                    markChatMessageError(assistantMsgId, getString(R.string.error_empty_response))
+                _uiState.update { current ->
+                    current.copy(
+                        isChatResponding = false,
+                        chatMessages = current.chatMessages.map { msg ->
+                            if (msg.id == assistantMsgId) {
+                                msg.copy(text = replyText, isStreaming = false)
+                            } else {
+                                msg
+                            }
+                        },
+                    )
                 }
-            } catch (e: TimeoutCancellationException) {
-                Log.e(TAG, "Chat timed out", e)
-                markChatMessageError(assistantMsgId, getString(R.string.error_timeout))
+            } catch (e: MissingApiKeyException) {
+                _uiState.update { it.copy(showMissingKeyDialog = true) }
+                markChatMessageError(assistantMsgId, getString(R.string.missing_key_message))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
