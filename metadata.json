@@ -1,0 +1,6 @@
+{
+  "name": "Smart PDF",
+  "description": "Smart PDF AI Study Assistant for extracting page ranges, generating summaries and 10 study questions with answers, and multilingual AI chat.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

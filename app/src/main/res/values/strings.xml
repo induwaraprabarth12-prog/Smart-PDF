@@ -1,0 +1,74 @@
+<resources>
+    <string name="app_name">Smart PDF</string>
+    <string name="app_full_title">Smart PDF AI Study Assistant</string>
+    <string name="app_subtitle">Extract any range · Study in any language</string>
+
+    <!-- Actions & Upload -->
+    <string name="action_upload_pdf">Upload PDF</string>
+    <string name="action_replace_pdf">Change PDF</string>
+    <string name="action_next_20">Summarize Next 20 Pages</string>
+    <string name="action_next_range_format">Summarize Next 20 (%1$d–%2$d)</string>
+    <string name="action_prev_20_cd">Previous 20 pages</string>
+    <string name="action_summarize_range">Summarize Range</string>
+    <string name="action_custom_range">Custom Range</string>
+    <string name="action_generate_questions">Generate 10 Questions</string>
+    <string name="action_regenerate_questions">Regenerate 10 Questions</string>
+    <string name="action_copy_text">Copy Text</string>
+    <string name="action_copied">Copied!</string>
+    <string name="action_retry">Try Again</string>
+    <string name="action_reset_chat">Reset Chat</string>
+    <string name="action_send_message">Send message</string>
+
+    <!-- Labels & Info -->
+    <string name="label_total_pages_format">Total Pages: %1$d</string>
+    <string name="label_active_range_format">Pages %1$d–%2$d</string>
+    <string name="label_from_page">From Page</string>
+    <string name="label_to_page">To Page</string>
+    <string name="label_extracted_badge_format">Extracted PDF · %1$d pgs · %2$s</string>
+    <string name="label_end_of_pdf">End of document reached</string>
+    <string name="label_language_rule_summary">Output automatically matches your PDF language</string>
+    <string name="label_language_rule_chat">Replies match your PDF language unless you ask in another language</string>
+    <string name="label_chat_context_format">Active context: Pages %1$d–%2$d · Resets on range change</string>
+
+    <!-- Tabs -->
+    <string name="tab_summary">Summary</string>
+    <string name="tab_questions">10 Questions</string>
+    <string name="tab_chat">AI Chat</string>
+
+    <!-- Empty & Loading States -->
+    <string name="welcome_title">Study massive PDFs effortlessly</string>
+    <string name="welcome_body">Upload any textbook, lecture deck, or research paper (even 200+ pages). Pages 1–20 are extracted client-side and summarized automatically in the document\'s original language.</string>
+    <string name="welcome_feature_extract">Client-side page extraction</string>
+    <string name="welcome_feature_questions">10 exam-ready Q&amp;As per range</string>
+    <string name="welcome_feature_chat">Multilingual context-aware chat</string>
+
+    <string name="status_loading_pdf">Reading PDF page count…</string>
+    <string name="status_extracting_pages_format">Extracting pages %1$d–%2$d into temporary PDF…</string>
+    <string name="status_summarizing_format">Summarizing pages %1$d–%2$d…</string>
+    <string name="status_generating_questions_format">Generating 10 questions from pages %1$d–%2$d…</string>
+    <string name="status_thinking">Thinking…</string>
+
+    <string name="empty_questions_title">Ready to test your understanding?</string>
+    <string name="empty_questions_body_format">Generate 10 important study and comprehension questions with answers strictly from pages %1$d–%2$d, written in the PDF\'s original language.</string>
+
+    <string name="empty_chat_title">Ask anything about this section</string>
+    <string name="empty_chat_body_format">Chat stays focused strictly on pages %1$d–%2$d. Ask in English, Sinhala, Tamil, or any language to switch explanations effortlessly.</string>
+    <string name="chat_placeholder">Ask a follow-up question…</string>
+    <string name="chat_chip_concepts">Explain key concepts simply</string>
+    <string name="chat_chip_definitions">List important definitions</string>
+    <string name="chat_chip_exam">Highlight key exam takeaways</string>
+
+    <!-- Validation & Errors -->
+    <string name="error_invalid_range">Enter valid page numbers between 1 and %1$d (From ≤ To).</string>
+    <string name="error_pdf_read_failed">Could not open this PDF. Please choose a valid, non-password-protected PDF file.</string>
+    <string name="error_empty_response">The model returned an empty response. Please try again.</string>
+    <string name="error_timeout">Request timed out. Try a smaller page range or retry in a moment.</string>
+    <string name="cd_empty_illustration">Open study book and stacked PDF pages illustration</string>
+    <string name="cd_toggle_range">Toggle custom page range selector</string>
+    <string name="cd_copy_message">Copy message</string>
+    <string name="cd_upload_icon">PDF document icon</string>
+    <string name="cd_pdf_badge">Active PDF document</string>
+    <string name="hint_range_large">Tip: Ranges over 35 pages are compressed further to stay under size limits.</string>
+    <string name="snackbar_chat_reset_format">Chat cleared for new range (pages %1$d–%2$d)</string>
+    <string name="snackbar_copied">Copied to clipboard</string>
+</resources>
